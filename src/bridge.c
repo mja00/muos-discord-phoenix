@@ -604,14 +604,15 @@ static void handle_key(int code, int down) {
 		case BTN_EAST:  // B
 			if (down) tap_keysym(osk.shown ? XK_BackSpace : XK_Escape, 0);
 			break;
-		case BTN_NORTH:  // Y
+		// muOS-Keys reports X as BTN_NORTH and Y as BTN_WEST on every device (see board/sdl_map).
+		case BTN_WEST:  // Y
 			if (osk.shown) {
 				if (down) tap_keysym(XK_space, 0);
 			} else {
 				button(3, down);
 			}
 			break;
-		case BTN_WEST:  // X
+		case BTN_NORTH:  // X
 			if (down) osk_show(!osk.shown);
 			break;
 		case BTN_TL:  // L1

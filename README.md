@@ -105,7 +105,8 @@ cp dist/DiscordPhoenix.muxapp ../mustardos-emu/share/
 ```
 
 Then install it from Archive Manager and launch it. Emulator keys: left stick I/J/K/L, A = X,
-B = Z, X = S, Y = A, Menu = Esc. Logs are in `data/logs/` in the app folder.
+B = Z, X = S, Y = A, Menu = Esc. Logs are in `data/logs/` in the app folder. mustardos-emu
+currently swaps X and Y (S sends the code muOS uses for Y), so the keyboard opens with A there.
 
 ## Limits
 
