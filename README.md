@@ -2,7 +2,7 @@
 
 Runs Discord Phoenix, Discord's new native (Rust) desktop client, on MustardOS (muOS) handhelds, with
 gamepad controls and an on-screen keyboard. Built for the Anbernic RG35XX H (H700, 1 GiB) and tested
-in [mustardos-emu](../mustardos-emu).
+in [mustardos-emu](https://github.com/mja00/mustardos-emu).
 
 The package holds no Discord code. On first launch the app downloads the latest Linux arm64 Phoenix
 build from Discord's servers, checks it against the SHA-256 in Discord's manifest, and removes the
@@ -12,7 +12,8 @@ Experiments page in Settings). Later launches check for a newer build first.
 
 ## Install
 
-1. Build `dist/DiscordPhoenix.muxapp` (below) or take it from a release.
+1. Download `DiscordPhoenix.muxapp` from the [latest release](https://github.com/mja00/muos-discord-phoenix/releases/latest)
+   or build it (below).
 2. Copy it to `ARCHIVE/` on the SD card and install it from **Applications > Archive Manager**.
 3. Connect to Wi-Fi and open **Applications > Discord Phoenix**. The first launch downloads about
    320 MB and needs about 900 MB free on the card.
@@ -92,6 +93,9 @@ scripts/build.sh --fresh-runtime # also refetch the Debian runtime
 The runtime closure (`scripts/fetch_runtime.py`) starts from the packages Phoenix needs and drops
 libraries muOS provides (glibc, ALSA, PulseAudio). Xvfb has `/usr/bin` (where it runs `xkbcomp`)
 compiled in; the build rewrites it to `/tmp/pxb`, which `phoenix.sh` links to the bundled copy.
+
+GitHub Actions builds the package on every push (download it from the run's artifacts) and
+publishes it as a release when a `v*` tag is pushed.
 
 ### Testing in the emulator
 
