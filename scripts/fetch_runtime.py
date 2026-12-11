@@ -26,6 +26,7 @@ PACKAGES = [
     "fonts-dejavu-core",
     # Video playback.
     "libgstreamer1.0-0", "gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad",
+    "gstreamer1.0-alsa",
 ]
 
 # Left to the system: glibc must match the loader, and muOS configures ALSA and Pulse paths for its own builds.
@@ -51,8 +52,9 @@ PHOENIX_SONAMES = [
 ]
 
 # GStreamer plugins Phoenix's video player needs: MP4/WebM demuxing, parsers, VP8/VP9 (vpx), Opus/Vorbis/
-# MP3/FLAC audio, and appsink with video conversion. AAC comes from gst-libav (LIBAV). Phoenix decodes
-# H.264 with its own OpenH264.
+# MP3/FLAC audio, appsink with video conversion, and an ALSA audio sink for GStreamer's own player, which
+# Phoenix uses when a hardware H.264 decoder (src/cedardec.c) is there. AAC comes from gst-libav (LIBAV).
+# Without the hardware decoder, Phoenix decodes H.264 with its own OpenH264.
 GST_PLUGIN_DIR = "usr/lib/aarch64-linux-gnu/gstreamer-1.0"
 GST_PLUGIN_SCANNER = "usr/lib/aarch64-linux-gnu/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner"
 GST_PLUGINS = [
@@ -60,7 +62,7 @@ GST_PLUGINS = [
     "libgstvideoconvertscale.so", "libgstaudioconvert.so", "libgstaudioresample.so", "libgstvolume.so",
     "libgstopus.so", "libgstvorbis.so", "libgstogg.so", "libgstisomp4.so", "libgstmatroska.so", "libgstvpx.so",
     "libgstaudioparsers.so", "libgstid3demux.so", "libgstmpg123.so", "libgstflac.so",
-    "libgstvideoparsersbad.so",
+    "libgstvideoparsersbad.so", "libgstautodetect.so", "libgstalsa.so",
 ]
 
 # Same length as the /usr/bin it replaces in Xvfb; see patch_xvfb.

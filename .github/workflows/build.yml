@@ -16,9 +16,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: shellcheck
-        run: shellcheck -s sh -e SC1091 app/bin/phoenix.sh app/mux_launch.sh scripts/build.sh
+        run: shellcheck -s sh -e SC1091 app/bin/phoenix.sh app/mux_launch.sh scripts/build.sh docker/build-cedar.sh
       - name: ruff
-        run: pipx run ruff check app/bin scripts --select E,F,W,I --line-length 120
+        run: pipx run ruff check app/bin scripts docker --select E,F,W,I --line-length 120
 
   build:
     runs-on: ubuntu-latest

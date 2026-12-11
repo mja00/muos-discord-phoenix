@@ -316,6 +316,7 @@ static const Key bottom_row[] = {
 
 static struct {
 	Window win;
+	Pixmap buf;
 	GC gc;
 	XFontStruct *font;
 	int shown, row, col, shift, layer, height;
@@ -361,11 +362,13 @@ static unsigned long color(const char *spec) {
 
 static void osk_create(const char *font_name) {
 	osk.height = screen_h * 2 / 5;
-	XSetWindowAttributes a = {.override_redirect = True, .background_pixel = 0};
+	// No background: the server would clear the window to it before each redraw.
+	XSetWindowAttributes a = {.override_redirect = True, .background_pixmap = None};
 	osk.win = XCreateWindow(dpy, root, 0, screen_h - osk.height, screen_w, osk.height, 0, CopyFromParent, InputOutput,
-	                        CopyFromParent, CWOverrideRedirect | CWBackPixel, &a);
+	                        CopyFromParent, CWOverrideRedirect | CWBackPixmap, &a);
 	XSelectInput(dpy, osk.win, ExposureMask);
 	osk.gc = XCreateGC(dpy, osk.win, 0, NULL);
+	osk.buf = XCreatePixmap(dpy, osk.win, screen_w, osk.height, DefaultDepth(dpy, DefaultScreen(dpy)));
 	osk.font = font_name ? XLoadQueryFont(dpy, font_name) : NULL;
 	if (!osk.font) osk.font = XLoadQueryFont(dpy, "fixed");
 	if (osk.font) XSetFont(dpy, osk.gc, osk.font->fid);
@@ -406,11 +409,13 @@ static void splash_close(void) {
 	splash = 0;
 }
 
+// Draws into a pixmap and copies it in one request: drawn straight onto the window, the bridge
+// could copy the screen between the background fill and the keys, which flickers on the device.
 static void osk_draw(void) {
 	if (!osk.shown) return;
 	int row_h = osk.height / ROWS, pad = 3;
 	XSetForeground(dpy, osk.gc, osk.bg);
-	XFillRectangle(dpy, osk.win, osk.gc, 0, 0, screen_w, osk.height);
+	XFillRectangle(dpy, osk.buf, osk.gc, 0, 0, screen_w, osk.height);
 	for (int r = 0; r < ROWS; r++) {
 		for (int c = 0; c < row_keys(r); c++) {
 			int x0, x1;
@@ -418,17 +423,18 @@ static void osk_draw(void) {
 			int selected = r == osk.row && c == osk.col;
 			int active = r == 4 && ((bottom_row[c].action == ACT_SHIFT && osk.shift) || (bottom_row[c].action == ACT_LAYER && osk.layer));
 			XSetForeground(dpy, osk.gc, selected ? osk.sel_bg : active ? osk.dim : osk.key_bg);
-			XFillRectangle(dpy, osk.win, osk.gc, x0 + pad, r * row_h + pad, x1 - x0 - 2 * pad, row_h - 2 * pad);
+			XFillRectangle(dpy, osk.buf, osk.gc, x0 + pad, r * row_h + pad, x1 - x0 - 2 * pad, row_h - 2 * pad);
 			char label[16];
 			key_label(r, c, label, sizeof label);
 			if (osk.font) {
 				int tw = XTextWidth(osk.font, label, strlen(label));
 				int ty = r * row_h + (row_h + osk.font->ascent - osk.font->descent) / 2;
 				XSetForeground(dpy, osk.gc, selected ? osk.sel_fg : osk.fg);
-				XDrawString(dpy, osk.win, osk.gc, (x0 + x1 - tw) / 2, ty, label, strlen(label));
+				XDrawString(dpy, osk.buf, osk.gc, (x0 + x1 - tw) / 2, ty, label, strlen(label));
 			}
 		}
 	}
+	XCopyArea(dpy, osk.buf, osk.win, osk.gc, 0, 0, screen_w, osk.height, 0, 0);
 	XFlush(dpy);
 }
 

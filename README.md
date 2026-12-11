@@ -55,6 +55,7 @@ Discord's window also quits.
 | `UPDATE` | `1` | check for a newer Phoenix build on every launch |
 | `EXPERIMENTS` | `1` | show Settings > Experiments |
 | `LOG_LEVEL` | `warn` | Phoenix log level; logs go to `data/logs/` |
+| `VIDEO_SIZE` | `640` | size the video engine shrinks videos to while decoding |
 
 Phoenix's development channel is the only one with Linux arm64 builds, and its builds expire after
 a few weeks, so leave `UPDATE` on.
@@ -77,15 +78,26 @@ flowchart LR
 - muOS has no X11, Wayland or Vulkan, and Phoenix needs both a window system and a GPU API. The
   app bundles Xvfb and Mesa's lavapipe (software Vulkan) from Debian 13 arm64, plus the libraries
   Phoenix and its CEF module need that muOS lacks (`runtime/`).
-- Videos play through the bundled GStreamer. Phoenix decodes H.264 with its own OpenH264 and wants
-  gst-libav only for AAC audio, so the build compiles a small FFmpeg (AAC, MP3, Opus, Vorbis, FLAC,
-  H.264, HEVC, VP8, VP9 decoders) and gst-libav against it instead of shipping Debian's full
-  FFmpeg. Their LGPL licenses are in `runtime/licenses/`.
-- Activities run in CEF (Chromium). muOS runs apps as root, which Chromium refuses with its
-  sandbox on, so `bin/phoenix-nosandbox.so` (`src/nosandbox.c`, preloaded into Phoenix) turns
-  CEF's sandbox off. Chromium's profile lock is a symlink, which exFAT can't hold, so CEF's
-  folder is kept in `/root/.local/share/discord-phoenix-cef` on the root filesystem and mounted
-  into `data/home` while Phoenix runs.
+- Videos play through the bundled GStreamer. Phoenix wants gst-libav only for AAC audio, so the
+  build compiles a small FFmpeg (AAC, MP3, Opus, Vorbis, FLAC, H.264, HEVC, VP8, VP9 decoders) and
+  gst-libav against it instead of shipping Debian's full FFmpeg. Their LGPL licenses are in
+  `runtime/licenses/`.
+- H.264 decodes on the H700's video engine. Phoenix only takes the GStreamer hardware decoders it
+  knows by name (its own OpenH264 manages about 6 fps at 1080p on the CPU), so
+  `runtime/lib/gstreamer-1.0/libgstv4l2codecs.so` (`src/cedardec.c`) registers the engine as
+  `v4l2slh264dec`. It drives the engine through Allwinner's libcedarc, built in the Docker image
+  from [CalvinXu17/libcedarc](https://github.com/CalvinXu17/libcedarc) (`docker/build-cedar.sh`),
+  whose `libVE.so` comes from Allwinner's Android SDK, the only build that knows the H700's engine.
+  The engine scales pictures down to about the screen's size while decoding (1080p arrives as
+  960x540; `VIDEO_SIZE` in `settings.sh` changes the target), and decodes 1080p60 at about
+  110 fps. Phoenix then plays video through GStreamer's own player, with sound through
+  muOS's PipeWire.
+- `bin/phoenix-preload.so` (`src/preload.c`) is preloaded into Phoenix. muOS runs apps as root,
+  which Chromium (CEF, the engine activities use) refuses with its sandbox on, so it turns CEF's
+  sandbox off. It also retries the shared-memory calls Phoenix uses for its OpenH264 decoder
+  without the flags the 4.9 kernel doesn't know. Chromium's profile lock is a symlink, which exFAT
+  can't hold, so CEF's folder is kept in `/root/.local/share/discord-phoenix-cef` on the root
+  filesystem and mounted into `data/home` while Phoenix runs.
 - `phoenix-bridge` (`src/bridge.c`) is the window manager (every window fills the screen), copies
   Xvfb's screen to the framebuffer when X reports damage, draws the pointer, turns muOS-Keys
   events into XTest input, and draws the on-screen keyboard as an X window.
@@ -104,9 +116,9 @@ scripts/build.sh --fresh-runtime # also refetch the Debian runtime
 ```
 
 The runtime closure (`scripts/fetch_runtime.py`) starts from the packages Phoenix needs and drops
-libraries muOS provides (glibc, ALSA, PulseAudio); the Docker image also builds the small FFmpeg
-and gst-libav it bundles. Xvfb has `/usr/bin` (where it runs `xkbcomp`) compiled in; the build
-rewrites it to `/tmp/pxb`, which `phoenix.sh` links to the bundled copy.
+libraries muOS provides (glibc, ALSA, PulseAudio); the Docker image also builds the small FFmpeg,
+gst-libav and libcedarc the package bundles. Xvfb has `/usr/bin` (where it runs `xkbcomp`)
+compiled in; the build rewrites it to `/tmp/pxb`, which `phoenix.sh` links to the bundled copy.
 
 GitHub Actions builds the package on every push (download it from the run's artifacts) and
 publishes it as a release when a `v*` tag is pushed.
@@ -128,7 +140,10 @@ currently swaps X and Y (S sends the code muOS uses for Y), so the keyboard open
   uses about 320 MB of RAM there; an activity adds about 350 MB more (Wordle left about 350 MB of
   the emulator's 1 GiB free). Real H700 speed and memory use after login are unmeasured.
 - Activities run with Chromium's sandbox off (see above), so an activity's web page is not
-  isolated from the rest of the device.
+  isolated from the rest of the device. On the RG35XX H they don't start yet: Phoenix wants a
+  sandbox the 4.9 kernel can't provide (no user namespaces), and refuses to start CEF without it.
+- libcedarc has no license: its sources and libraries are Allwinner's ("All rights reserved"),
+  shared on GitHub by others. The package bundles them as built.
 - No voice or video calls in practice: there is no microphone and the CPU is busy rendering.
 - The framebuffer copy assumes a landscape panel that muOS does not rotate.
 - Links that would open a browser do nothing.

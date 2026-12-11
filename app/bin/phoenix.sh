@@ -11,7 +11,7 @@ MESSAGE_BIN=/opt/muos/frontend/muxmessage
 MESSAGE_TEXT=/tmp/msg_livetext
 MESSAGE_PROGRESS=/tmp/msg_progress
 
-SCALE=0.75 UPDATE=1 EXPERIMENTS=1 LOG_LEVEL=warn
+SCALE=0.75 UPDATE=1 EXPERIMENTS=1 LOG_LEVEL=warn VIDEO_SIZE=640
 # shellcheck source=../settings.sh
 [ -f "$APP_DIR/settings.sh" ] && . "$APP_DIR/settings.sh"
 
@@ -111,6 +111,9 @@ export LD_LIBRARY_PATH="$RT/lib"
 export XKB_CONFIG_ROOT="$RT/share/X11/xkb"
 export XDG_CONFIG_DIRS="$RUN/config"
 export XDG_RUNTIME_DIR="$RUN/runtime"
+# muOS's PipeWire socket is in /run, not in the XDG_RUNTIME_DIR above; ALSA's default device goes through
+# it, so without this Phoenix and GStreamer can't open the speaker.
+[ -S /run/pipewire-0 ] && export PIPEWIRE_RUNTIME_DIR=/run
 export HOME="$DATA/home"
 # muOS's SETUP_APP points XDG_CONFIG_HOME at /root/.config; keep everything in the app folder instead.
 export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
@@ -119,6 +122,7 @@ export GPUI_X11_SCALE_FACTOR="$SCALE"
 export DISCORD_DESKTOP_LOG="$LOG_LEVEL"
 # Video playback: only the bundled GStreamer plugins, with the registry cached in the app folder.
 export GST_PLUGIN_SYSTEM_PATH_1_0="$RT/lib/gstreamer-1.0" GST_PLUGIN_SCANNER_1_0="$RT/libexec/gst-plugin-scanner"
+export PHOENIX_VIDEO_MAX_SIZE="$VIDEO_SIZE"
 unset GST_PLUGIN_PATH GST_PLUGIN_PATH_1_0
 
 # Activities run in CEF, whose profile lock is a symlink; exFAT can't store one, so CEF's folder lives
@@ -135,11 +139,11 @@ PIDS="$BRIDGE_PID $XVFB_PID"
 
 log "starting Phoenix $(cat "$PHOENIX/.phoenix-version" 2>/dev/null) at ${SCREEN_W}x${SCREEN_H}, scale $SCALE"
 # muOS has no Secret Service, so --secrets file keeps the login across launches (unencrypted).
-# muOS runs apps as root, which Chromium (the web engine for activities) refuses with its sandbox
-# on; the preloaded shim (src/nosandbox.c) turns CEF's sandbox off. LD_PRELOAD splits on spaces,
-# and the app folder has one, so the shim is loaded from $RUN.
-cp "$APP_DIR/bin/phoenix-nosandbox.so" "$RUN/phoenix-nosandbox.so"
-LD_PRELOAD="$RUN/phoenix-nosandbox.so" \
+# The preloaded shim (src/preload.c) turns CEF's sandbox off, which Chromium needs to run as root as
+# muOS apps do, and works around kernel features the handheld's 4.9 kernel lacks. LD_PRELOAD splits
+# on spaces, and the app folder has one, so the shim is loaded from $RUN.
+cp "$APP_DIR/bin/phoenix-preload.so" "$RUN/phoenix-preload.so"
+LD_PRELOAD="$RUN/phoenix-preload.so" \
 	"$PHOENIX/bin/DiscordDevelopment" --secrets file --in-window-popups >"$DATA/logs/phoenix.log" 2>&1 &
 PHOENIX_PID=$!
 PIDS="$PHOENIX_PID $BRIDGE_PID $XVFB_PID"

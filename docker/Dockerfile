@@ -39,4 +39,14 @@ RUN curl -fsSLO "https://gstreamer.freedesktop.org/src/gst-libav/$GST_LIBAV.tar.
     && install -Dm644 "$GST_LIBAV/COPYING" /opt/libav/licenses/gst-libav-1.26.2-LGPL-2.1.txt \
     && aarch64-linux-gnu-strip /opt/libav/gstreamer-1.0/libgstlibav.so /opt/libav/lib/lib*.so.* \
     && rm -rf build-libav "$GST_LIBAV" "$GST_LIBAV.tar.xz"
+
+# Allwinner's libcedarc, which drives the H700's video engine for the H.264 decoder plugin.
+ARG LIBCEDARC=e68d4a727085d02d4622d85b5234304349d4e448
+ARG LIBCEDARC_SHA256=eb484b85912438517bc5a85949d5ae460f3581c1eb3c41c5db15cfd46f053c47
+COPY build-cedar.sh drop-fini-array.py /src/
+RUN curl -fsSL -o libcedarc.tar.gz "https://github.com/CalvinXu17/libcedarc/archive/$LIBCEDARC.tar.gz" \
+    && echo "$LIBCEDARC_SHA256  libcedarc.tar.gz" | sha256sum -c - \
+    && tar -xzf libcedarc.tar.gz \
+    && sh /src/build-cedar.sh "/src/libcedarc-$LIBCEDARC" \
+    && rm -rf "libcedarc-$LIBCEDARC" libcedarc.tar.gz
 WORKDIR /

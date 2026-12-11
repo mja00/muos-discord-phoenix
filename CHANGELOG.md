@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.3] - 2026-12-11
+
+### Added
+
+- H.264 videos decode on the H700's video engine, through Allwinner's libcedarc. 1080p videos play
+  smoothly instead of at a few frames per second. The engine scales them to about the screen's size;
+  `VIDEO_SIZE` in `settings.sh` changes that.
+
+### Fixed
+
+- Videos play on the RG35XX H's 4.9 kernel. Phoenix's OpenH264 decoder failed to start there
+  ("failed to open shared memory").
+- Video sound reaches the speaker: the launcher points apps at muOS's PipeWire.
+- The on-screen keyboard no longer flickers when moving between keys.
+
+### Known issues
+
+- Activities still don't start on the RG35XX H; Phoenix wants a sandbox its kernel can't provide.
+
 ## [0.1.2] - 2026-12-10
 
 ### Fixed
@@ -32,6 +51,7 @@
 - Gamepad controls, an on-screen keyboard, and settings in `settings.sh`.
 - GitHub Actions builds the package on every push and publishes `v*` tags as releases.
 
+[0.1.3]: https://github.com/mja00/muos-discord-phoenix/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/mja00/muos-discord-phoenix/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/mja00/muos-discord-phoenix/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/mja00/muos-discord-phoenix/releases/tag/v0.1.0

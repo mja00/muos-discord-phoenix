@@ -12,3 +12,7 @@ EXPERIMENTS=1
 
 # Phoenix log level: error, warn, info or debug. Logs are in data/logs.
 LOG_LEVEL=warn
+
+# Size the video engine shrinks videos to while decoding them, in pixels. Larger values look sharper
+# in full screen but leave Phoenix more work per frame.
+VIDEO_SIZE=640
