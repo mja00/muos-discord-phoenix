@@ -73,6 +73,15 @@ flowchart LR
 - muOS has no X11, Wayland or Vulkan, and Phoenix needs both a window system and a GPU API. The
   app bundles Xvfb and Mesa's lavapipe (software Vulkan) from Debian 13 arm64, plus the libraries
   Phoenix and its CEF module need that muOS lacks (`runtime/`).
+- Videos play through the bundled GStreamer. Phoenix decodes H.264 with its own OpenH264 and wants
+  gst-libav only for AAC audio, so the build compiles a small FFmpeg (AAC, MP3, Opus, Vorbis, FLAC,
+  H.264, HEVC, VP8, VP9 decoders) and gst-libav against it instead of shipping Debian's full
+  FFmpeg. Their LGPL licenses are in `runtime/licenses/`.
+- Activities run in CEF (Chromium). muOS runs apps as root, which Chromium refuses with its
+  sandbox on, so `bin/phoenix-nosandbox.so` (`src/nosandbox.c`, preloaded into Phoenix) turns
+  CEF's sandbox off. Chromium's profile lock is a symlink, which exFAT can't hold, so CEF's
+  folder is kept in `/root/.local/share/discord-phoenix-cef` on the root filesystem and mounted
+  into `data/home` while Phoenix runs.
 - `phoenix-bridge` (`src/bridge.c`) is the window manager (every window fills the screen), copies
   Xvfb's screen to the framebuffer when X reports damage, draws the pointer, turns muOS-Keys
   events into XTest input, and draws the on-screen keyboard as an X window.
@@ -86,13 +95,14 @@ flowchart LR
 Needs Docker and Python 3.
 
 ```sh
-scripts/build.sh                 # dist/DiscordPhoenix.muxapp (~70 MB)
+scripts/build.sh                 # dist/DiscordPhoenix.muxapp (~82 MB)
 scripts/build.sh --fresh-runtime # also refetch the Debian runtime
 ```
 
 The runtime closure (`scripts/fetch_runtime.py`) starts from the packages Phoenix needs and drops
-libraries muOS provides (glibc, ALSA, PulseAudio). Xvfb has `/usr/bin` (where it runs `xkbcomp`)
-compiled in; the build rewrites it to `/tmp/pxb`, which `phoenix.sh` links to the bundled copy.
+libraries muOS provides (glibc, ALSA, PulseAudio); the Docker image also builds the small FFmpeg
+and gst-libav it bundles. Xvfb has `/usr/bin` (where it runs `xkbcomp`) compiled in; the build
+rewrites it to `/tmp/pxb`, which `phoenix.sh` links to the bundled copy.
 
 GitHub Actions builds the package on every push (download it from the run's artifacts) and
 publishes it as a release when a `v*` tag is pushed.
@@ -111,7 +121,10 @@ currently swaps X and Y (S sends the code muOS uses for Y), so the keyboard open
 ## Limits
 
 - Everything renders on the CPU. In the emulator Phoenix reaches its login screen in about 6 s and
-  uses about 320 MB of RAM there; real H700 speed and memory use after login are unmeasured.
+  uses about 320 MB of RAM there; an activity adds about 350 MB more (Wordle left about 350 MB of
+  the emulator's 1 GiB free). Real H700 speed and memory use after login are unmeasured.
+- Activities run with Chromium's sandbox off (see above), so an activity's web page is not
+  isolated from the rest of the device.
 - No voice or video calls in practice: there is no microphone and the CPU is busy rendering.
 - The framebuffer copy assumes a landscape panel that muOS does not rotate.
 - Links that would open a browser do nothing.

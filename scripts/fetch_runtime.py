@@ -24,13 +24,15 @@ PACKAGES = [
     "libx11-6", "libx11-xcb1", "libxcb1", "libxext6", "libxcomposite1", "libxdamage1",
     "libxfixes3", "libxrandr2", "libxi6", "libxtst6", "libfontconfig1", "libfreetype6",
     "fonts-dejavu-core",
+    # Video playback.
+    "libgstreamer1.0-0", "gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad",
 ]
 
 # Left to the system: glibc must match the loader, and muOS configures ALSA and Pulse paths for its own builds.
 SYSTEM_PACKAGES = {"libc6", "libasound2t64", "libasound2-data", "libpulse0"}
 SYSTEM_SONAMES = {
     "libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0", "librt.so.1", "libresolv.so.2",
-    "libutil.so.1", "ld-linux-aarch64.so.1", "libasound.so.2", "libpulse.so.0",
+    "libutil.so.1", "ld-linux-aarch64.so.1", "libmvec.so.1", "libasound.so.2", "libpulse.so.0",
 }
 
 # Libraries the Phoenix host and CEF load: their NEEDED entries plus what the host dlopens.
@@ -42,14 +44,31 @@ PHOENIX_SONAMES = [
     "libXext.so.6", "libcairo.so.2", "libpango-1.0.so.0", "libudev.so.1", "libXcomposite.so.1",
     "libXdamage.so.1", "libXfixes.so.3", "libXrandr.so.2", "libfontconfig.so.1", "libXtst.so.6",
     "libXi.so.6",
-    # NSS loads these by name at run time.
-    "libsoftokn3.so", "libfreebl3.so", "libnssckbi.so",
+    # NSS loads these by name at run time (Debian's libfreebl3 is a stub that loads libfreeblpriv3).
+    "libsoftokn3.so", "libfreebl3.so", "libfreeblpriv3.so", "libnssckbi.so",
+    # GStreamer, which Phoenix loads for video playback.
+    "libgstreamer-1.0.so.0", "libgstapp-1.0.so.0", "libgstvideo-1.0.so.0", "libgstallocators-1.0.so.0",
+]
+
+# GStreamer plugins Phoenix's video player needs: MP4/WebM demuxing, parsers, VP8/VP9 (vpx), Opus/Vorbis/
+# MP3/FLAC audio, and appsink with video conversion. AAC comes from gst-libav (LIBAV). Phoenix decodes
+# H.264 with its own OpenH264.
+GST_PLUGIN_DIR = "usr/lib/aarch64-linux-gnu/gstreamer-1.0"
+GST_PLUGIN_SCANNER = "usr/lib/aarch64-linux-gnu/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner"
+GST_PLUGINS = [
+    "libgstcoreelements.so", "libgstapp.so", "libgstplayback.so", "libgsttypefindfunctions.so",
+    "libgstvideoconvertscale.so", "libgstaudioconvert.so", "libgstaudioresample.so", "libgstvolume.so",
+    "libgstopus.so", "libgstvorbis.so", "libgstogg.so", "libgstisomp4.so", "libgstmatroska.so", "libgstvpx.so",
+    "libgstaudioparsers.so", "libgstid3demux.so", "libgstmpg123.so", "libgstflac.so",
+    "libgstvideoparsersbad.so",
 ]
 
 # Same length as the /usr/bin it replaces in Xvfb; see patch_xvfb.
 XKBCOMP_DIR = "/tmp/pxb"
 BINARIES = ["usr/bin/Xvfb", "usr/bin/xkbcomp"]
 LIB_DIRS = ["lib/aarch64-linux-gnu", "usr/lib/aarch64-linux-gnu", "usr/lib/aarch64-linux-gnu/nss"]
+# gst-libav and the trimmed FFmpeg it links, built in docker/Dockerfile.
+LIBAV = Path("/opt/libav")
 FONTS = {
     "DejaVuSans.ttf": "-misc-dejavu sans-medium-r-normal--0-0-0-0-p-0-iso10646-1",
     "DejaVuSans-Bold.ttf": "-misc-dejavu sans-bold-r-normal--0-0-0-0-p-0-iso10646-1",
@@ -129,8 +148,8 @@ def main() -> None:
 
         # Index every shared object by SONAME. Symlinks resolve to the real file.
         libraries: dict[str, Path] = {}
-        for directory in LIB_DIRS:
-            for path in sorted((root / directory).glob("*.so*")):
+        for directory in [*(root / name for name in LIB_DIRS), LIBAV / "lib"]:
+            for path in sorted(directory.glob("*.so*")):
                 real = path.resolve()
                 if real.is_file() and is_elf(real):
                     soname, _ = dynamic(real)
@@ -139,8 +158,10 @@ def main() -> None:
         missing: set[str] = set()
         wanted: set[str] = set()
         queue = [*PHOENIX_SONAMES, "libvulkan_lvp.so"]
-        for binary in BINARIES:
-            queue += dynamic(root / binary)[1]
+        plugin_paths = [root / GST_PLUGIN_DIR / plugin for plugin in GST_PLUGINS]
+        plugin_paths.append(LIBAV / "gstreamer-1.0/libgstlibav.so")
+        for binary in [*(root / name for name in BINARIES), root / GST_PLUGIN_SCANNER, *plugin_paths]:
+            queue += dynamic(binary)[1]
         while queue:
             soname = queue.pop()
             if soname in wanted or soname in SYSTEM_SONAMES:
@@ -162,6 +183,12 @@ def main() -> None:
         patch_xvfb(out / "bin/Xvfb")
         for soname in sorted(wanted):
             shutil.copyfile(libraries[soname], out / "lib" / soname)
+        plugins = out / "lib/gstreamer-1.0"
+        plugins.mkdir()
+        for path in plugin_paths:
+            shutil.copyfile(path, plugins / path.name)
+        (out / "libexec").mkdir()
+        shutil.copy2(root / GST_PLUGIN_SCANNER, out / "libexec/gst-plugin-scanner")
         shutil.copytree(root / "usr/share/X11/xkb", out / "share/X11/xkb", symlinks=False)
         fonts = out / "share/fonts/dejavu"
         fonts.mkdir(parents=True)
@@ -176,6 +203,8 @@ def main() -> None:
             copyright_file = root / "usr/share/doc" / package / "copyright"
             if copyright_file.is_file():
                 shutil.copyfile(copyright_file, licenses / f"{package}.txt")
+        for license_file in (LIBAV / "licenses").iterdir():
+            shutil.copyfile(license_file, licenses / license_file.name)
 
     size = sum(path.stat().st_size for path in out.rglob("*") if path.is_file())
     print(f"{len(wanted)} libraries, {size / 2**20:.1f} MiB in {out}", file=sys.stderr)

@@ -16,7 +16,8 @@ docker run --rm -v "$ROOT:/src" -w /src -e HOST_UID="$(id -u)" -e HOST_GID="$(id
 	CFLAGS="-O2 -Wall -Wextra -Werror"
 	aarch64-linux-gnu-gcc $CFLAGS -o build/bin/phoenix-refscan src/refscan.c
 	aarch64-linux-gnu-gcc $CFLAGS -o build/bin/phoenix-bridge src/bridge.c -lXtst -lXdamage -lX11 -lm
-	aarch64-linux-gnu-strip build/bin/phoenix-refscan build/bin/phoenix-bridge
+	aarch64-linux-gnu-gcc $CFLAGS -shared -fPIC -o build/bin/phoenix-nosandbox.so src/nosandbox.c
+	aarch64-linux-gnu-strip build/bin/phoenix-refscan build/bin/phoenix-bridge build/bin/phoenix-nosandbox.so
 	chown -R "$HOST_UID:$HOST_GID" build
 '
 
@@ -25,7 +26,7 @@ rm -rf "$ROOT/build/stage"
 mkdir -p "$STAGE"
 cp -r "$ROOT/app/." "$STAGE/"
 find "$STAGE" -name __pycache__ -prune -exec rm -rf {} +
-cp "$ROOT/build/bin/phoenix-bridge" "$ROOT/build/bin/phoenix-refscan" "$STAGE/bin/"
+cp "$ROOT/build/bin/phoenix-bridge" "$ROOT/build/bin/phoenix-refscan" "$ROOT/build/bin/phoenix-nosandbox.so" "$STAGE/bin/"
 cp -r "$ROOT/build/runtime" "$STAGE/runtime"
 cp "$ROOT/LICENSE" "$STAGE/LICENSE.txt"
 

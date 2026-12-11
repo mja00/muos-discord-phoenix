@@ -86,6 +86,7 @@ PIDS=""
 cleanup() {
 	for PID in $PIDS; do kill -TERM "$PID" 2>/dev/null; done
 	rm -f "/tmp/.X${X_DISPLAY#:}-lock" "/tmp/.X11-unix/X${X_DISPLAY#:}"
+	[ -n "$CEF_DIR" ] && umount -l "$CEF_DIR" 2>/dev/null
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
@@ -116,6 +117,16 @@ export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_ST
 export XDG_CACHE_HOME="$HOME/.cache"
 export GPUI_X11_SCALE_FACTOR="$SCALE"
 export DISCORD_DESKTOP_LOG="$LOG_LEVEL"
+# Video playback: only the bundled GStreamer plugins, with the registry cached in the app folder.
+export GST_PLUGIN_SYSTEM_PATH_1_0="$RT/lib/gstreamer-1.0" GST_PLUGIN_SCANNER_1_0="$RT/libexec/gst-plugin-scanner"
+unset GST_PLUGIN_PATH GST_PLUGIN_PATH_1_0
+
+# Activities run in CEF, whose profile lock is a symlink; exFAT can't store one, so CEF's folder lives
+# on the ext4 root filesystem and is mounted into the app folder while Phoenix runs.
+CEF_DIR="$XDG_DATA_HOME/discord-phoenix/cef"
+CEF_STORE=/root/.local/share/discord-phoenix-cef
+mkdir -p "$CEF_DIR" "$CEF_STORE"
+mountpoint -q "$CEF_DIR" || mount --bind "$CEF_STORE" "$CEF_DIR" || log "warning: could not mount $CEF_STORE for CEF"
 
 "$APP_DIR/bin/phoenix-bridge" --xwd "$RUN/fb/Xvfb_screen0" --splash "Starting Discord Phoenix" \
 	--font "-misc-dejavu sans-bold-r-normal--$((SCREEN_H / 30))-*-*-*-p-*-iso10646-1" >>"$LOG" 2>&1 &
@@ -124,7 +135,12 @@ PIDS="$BRIDGE_PID $XVFB_PID"
 
 log "starting Phoenix $(cat "$PHOENIX/.phoenix-version" 2>/dev/null) at ${SCREEN_W}x${SCREEN_H}, scale $SCALE"
 # muOS has no Secret Service, so --secrets file keeps the login across launches (unencrypted).
-"$PHOENIX/bin/DiscordDevelopment" --secrets file --in-window-popups >"$DATA/logs/phoenix.log" 2>&1 &
+# muOS runs apps as root, which Chromium (the web engine for activities) refuses with its sandbox
+# on; the preloaded shim (src/nosandbox.c) turns CEF's sandbox off. LD_PRELOAD splits on spaces,
+# and the app folder has one, so the shim is loaded from $RUN.
+cp "$APP_DIR/bin/phoenix-nosandbox.so" "$RUN/phoenix-nosandbox.so"
+LD_PRELOAD="$RUN/phoenix-nosandbox.so" \
+	"$PHOENIX/bin/DiscordDevelopment" --secrets file --in-window-popups >"$DATA/logs/phoenix.log" 2>&1 &
 PHOENIX_PID=$!
 PIDS="$PHOENIX_PID $BRIDGE_PID $XVFB_PID"
 
