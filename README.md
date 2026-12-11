@@ -4,6 +4,10 @@ Runs Discord Phoenix, Discord's new native (Rust) desktop client, on MustardOS (
 gamepad controls and an on-screen keyboard. Built for the Anbernic RG35XX H (H700, 1 GiB) and tested
 in [mustardos-emu](https://github.com/mja00/mustardos-emu).
 
+> [!WARNING]
+> This project was written almost entirely by AI and is shared as is. Don't expect support: issues
+> and requests may go unanswered, and it can break whenever Discord changes Phoenix.
+
 The package holds no Discord code. On first launch the app downloads the latest Linux arm64 Phoenix
 build from Discord's servers, checks it against the SHA-256 in Discord's manifest, and removes the
 Phoenix access gate on the device, the same patch as
